@@ -51,9 +51,11 @@ after reviewing a newer script — and the self-hosted route asserts
 `cpp-windows` installs `clang-format`/`clang-tidy` **23.1.2** from the official
 `llvmorg-23.1.2` Windows tarball, verifying its SHA-256 (recorded with the URL
 in `.github/workflows/ci.yml`) and caching the extracted tools;
-`cpp-linux-asan` installs `clang-format-23`/`clang-tidy-23` **23.1.2** from
-apt.llvm.org at the exact package version (also recorded in the workflow). Both
-lanes assert the installed tools are exactly 23.1.2 (TD-037);
+`cpp-linux-asan` takes both tools from the official `llvmorg-23.1.2`
+`LLVM-23.1.2-Linux-X64.tar.xz` archive through `scripts/ci_llvm.py`, which
+records its URL and SHA-256, verifies the archive on every run and caches only
+the compressed file. Both lanes assert the installed tools are exactly 23.1.2
+(TD-037);
 `expect-red-format` installs the same version from the hash-pinned
 `python/requirements-ci.txt`.
 

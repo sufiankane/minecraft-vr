@@ -36,13 +36,16 @@ prints a "Toolchain versions" step so image drift is visible in the run log.
 from the official `llvmorg-23.1.2` release tarball
 (`clang+llvm-23.1.2-x86_64-pc-windows-msvc.tar.xz`), verifying the archive's
 SHA-256 against the value recorded in `.github/workflows/ci.yml` before
-extracting and caching it; `cpp-linux-asan` installs `clang-format-23` and
-`clang-tidy-23` from apt.llvm.org at the exact version recorded in the same
-file. Both jobs assert the tools report exactly 23.1.2 (Windows additionally
-asserts they resolve inside the pinned directory) before any source is checked;
-the `expect-red-format` negative gate installs the pinned clang-format from
-`python/requirements-ci.txt` (a hash-pinned wheel) and asserts the same version,
-so the format self-test cannot silently use a distro build.
+extracting and caching it; `cpp-linux-asan` runs `scripts/ci_llvm.py`, which
+holds the URL and SHA-256 of the official `llvmorg-23.1.2` Linux archive
+(`LLVM-23.1.2-Linux-X64.tar.xz`, about 2 GB). Only the compressed archive is
+cached; the helper verifies its digest on every run, after a download or a cache
+restore, extracts just the two tools into a fresh directory and publishes that
+directory to `PATH` only when both report exactly 23.1.2. Both jobs assert the
+tools resolve inside the pinned directory and report exactly 23.1.2 before any
+source is checked; the `expect-red-format` negative gate installs the pinned
+clang-format from `python/requirements-ci.txt` (a hash-pinned wheel) and asserts
+the same version, so the format self-test cannot silently use a distro build.
 
 **Python dependencies are hash-pinned** (TD-028). `python/requirements-ci.txt`
 (gcovr and clang-format), `python/requirements-dev.txt` (pytest, pytest-cov,
@@ -350,7 +353,14 @@ coverage report. See [`docs/perf/README.md`](perf/README.md) for details.
   editor/manifest pins (ADR-0010). `pip-audit` still audits both requirement
   files.
 - `mutation`: `dotnet stryker` against `Cubeglass.Voxel` with the break
-  threshold at 70.
+  threshold at 70. It runs from `dotnet/tests/Voxel.Tests` as `dotnet stryker
+  --config-file ../../stryker-config.json --test-project
+  Cubeglass.Voxel.Tests.csproj --output ../../StrykerOutput/voxel`. Started from
+  `dotnet/`, beside `Cubeglass.sln`, the pinned Stryker.NET 5.0.0 treats the run
+  as a solution run and selects projects from the whole solution before matching
+  tests, even with `--test-project`, so other suites run against the Voxel
+  mutants. The `--test-project` path also rebases the root-relative selection in
+  `dotnet/stryker-config.json`.
 - `mutation-gameplay`: `dotnet stryker --project
   src/Gameplay/Cubeglass.Gameplay.csproj --test-project
   tests/Gameplay.Tests/Cubeglass.Gameplay.Tests.csproj --break-at 70
