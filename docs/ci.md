@@ -36,13 +36,16 @@ prints a "Toolchain versions" step so image drift is visible in the run log.
 from the official `llvmorg-23.1.2` release tarball
 (`clang+llvm-23.1.2-x86_64-pc-windows-msvc.tar.xz`), verifying the archive's
 SHA-256 against the value recorded in `.github/workflows/ci.yml` before
-extracting and caching it; `cpp-linux-asan` installs `clang-format-23` and
-`clang-tidy-23` from apt.llvm.org at the exact version recorded in the same
-file. Both jobs assert the tools report exactly 23.1.2 (Windows additionally
-asserts they resolve inside the pinned directory) before any source is checked;
-the `expect-red-format` negative gate installs the pinned clang-format from
-`python/requirements-ci.txt` (a hash-pinned wheel) and asserts the same version,
-so the format self-test cannot silently use a distro build.
+extracting and caching it; `cpp-linux-asan` runs `scripts/ci_llvm.py`, which
+holds the URL and SHA-256 of the official `llvmorg-23.1.2` Linux archive
+(`LLVM-23.1.2-Linux-X64.tar.xz`, about 2 GB). Only the compressed archive is
+cached; the helper verifies its digest on every run, after a download or a cache
+restore, extracts just the two tools into a fresh directory and publishes that
+directory to `PATH` only when both report exactly 23.1.2. Both jobs assert the
+tools resolve inside the pinned directory and report exactly 23.1.2 before any
+source is checked; the `expect-red-format` negative gate installs the pinned
+clang-format from `python/requirements-ci.txt` (a hash-pinned wheel) and asserts
+the same version, so the format self-test cannot silently use a distro build.
 
 **Python dependencies are hash-pinned** (TD-028). `python/requirements-ci.txt`
 (gcovr and clang-format), `python/requirements-dev.txt` (pytest, pytest-cov,

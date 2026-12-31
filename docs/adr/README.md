@@ -35,7 +35,7 @@ half is a review responsibility recorded in the pull-request checklist
 | [`0011`](0011-unity-input-mapping-and-rig-composition.md) | Unity input mapping and rig composition | accepted | Ruling R52: the scene is built in Unity space with one mirror plus a mesh winding flip at the adapter, `PlayerRoot` owns the body pose while the head contributes a recentred rotation, `TurnSnap` stays degrees per second, and snap turn is a separate one-shot edge. | 2026-10-03 |
 | [`0012`](0012-ci-unity-licensing-and-release-routes.md) | CI Unity licensing and the release build routes | accepted | A dispatch-only release with two routes: hosted (pinned Unity CLI, exactly one credential mode: `UNITY_LICENSE` or `UNITY_SERIAL`) and self-hosted (the machine's Hub activation, no secrets), both test-gated by the EditMode and PlayMode suites before building. | 2026-10-04 |
 | [`0013`](0013-cell-carrying-world-edit-event.md) | Cell-carrying world edit event | accepted | `IWorld.ChunkChanged` becomes `Action<ChunkEdit>` (chunk, cell, previous/new block) so consumers can dirty the exact affected chunks; subscriber exceptions are isolated per handler with a `SubscriberFaulted` hook and counter, and the C ABI/save format stay unchanged. | 2026-10-04 |
-| [`0015`](0015-ci-inputs.md) | Pinned CI inputs | proposed | `System.Text.Json` moves to the patched 10.0.16 with the NuGet audit left as an error. | 2026-12-31 |
+| [`0015`](0015-ci-inputs.md) | Pinned CI inputs | proposed | `System.Text.Json` moves to the patched 10.0.16 with the NuGet audit left as an error, and the Linux job takes LLVM 23.1.2 from the SHA-256-verified official release archive. | 2026-12-31 |
 
 ## Numbering conventions
 

@@ -202,43 +202,45 @@ jobs:
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
+      - name: Cache the pinned LLVM 23.1.2 Linux release archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          # TD-037: only the compressed archive is cached, never extracted
+          # tools. The key embeds the archive SHA-256 prefix and has no restore
+          # keys; the helper below re-verifies a restored archive on every run.
+          path: ${{ runner.temp }}/llvm-archive/LLVM-23.1.2-Linux-X64.tar.xz
+          key: llvm-23.1.2-linux-x64-b5ed9675149c
+
       - name: Install pinned LLVM 23.1.2 (clang-format/clang-tidy)
-        # TD-037: no image LLVM. The 23.1.2 release publishes only the 2 GB
-        # all-tools Linux bundle, so install just the two tools from
-        # apt.llvm.org with the exact version pinned; the assertion below
-        # fails loudly if the pool stops serving that exact build. Both
-        # .debs are published with SHA-256 in the signed index at
-        # https://apt.llvm.org/noble/dists/llvm-toolchain-noble-23/main/binary-amd64/Packages
-        # (the runner image is ubuntu-24.04/noble):
-        #   clang-format-23 94b39c8c9bb7ad59388591bf6560c86c0b48478643245229b69884468c6d2a74
-        #   clang-tidy-23   767ea250128c55d51e5e3a8b295e8c72865904cee1a5adc379276cea6d832319
+        # TD-037: no image or distro LLVM. scripts/ci_llvm.py holds the official
+        # llvmorg-23.1.2 release URL and SHA-256. It downloads on a cache miss,
+        # verifies on a miss and a hit alike, extracts only the two tools into a
+        # fresh directory and adds that directory to PATH only when both report
+        # exactly 23.1.2.
         run: |
-          set -euo pipefail
-          version='1:23.1.2~++20260919103626+4b1925210476-1~exp1~20260919223755.77'
-          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
-          echo 'deb https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' | sudo tee /etc/apt/sources.list.d/apt.llvm.org.list > /dev/null
-          sudo apt-get update
-          for package in clang-format-23 clang-tidy-23; do
-            if ! apt-cache madison "$package" | grep -qF "$version"; then
-              echo "::error::$package $version is no longer offered by apt.llvm.org; review the pool and update the pin in .github/workflows/ci.yml (and docs/toolchains.md) deliberately before re-running."
-              exit 1
-            fi
-          done
-          sudo apt-get install -y "clang-format-23=$version" "clang-tidy-23=$version"
+          python3 scripts/ci_llvm.py \
+            --archive "$RUNNER_TEMP/llvm-archive/LLVM-23.1.2-Linux-X64.tar.xz" \
+            --install-dir "$RUNNER_TEMP/llvm-23.1.2" \
+            --github-path "$GITHUB_PATH"
 
       - name: Toolchain versions (pinned clang assertions)
-        # TD-037: clang-format/clang-tidy must be exactly 23.1.2. clang-tidy
-        # prints its version on the second line, so the whole output is matched.
+        # TD-037: both tools must resolve inside the verified directory, so no
+        # image clang can satisfy a later step.
         run: |
+          set -euo pipefail
           cmake --version
           ninja --version
-          for tool in clang-format-23 clang-tidy-23; do
-            output=$("$tool" --version)
-            echo "$output"
-            if ! echo "$output" | grep -q '23\.1\.2'; then
-              echo "::error::$tool is not the pinned LLVM 23.1.2; bump the exact version in .github/workflows/ci.yml and docs/toolchains.md together (TD-037)."
-              exit 1
-            fi
+          LLVM_TOOLS=$(realpath -e "$RUNNER_TEMP/llvm-23.1.2/LLVM-23.1.2-Linux-X64/bin")
+          for tool in clang-format clang-tidy; do
+            resolved=$(command -v "$tool" || true)
+            case "$resolved" in
+              "$LLVM_TOOLS"/*) echo "$tool: $resolved" ;;
+              *)
+                echo "::error::$tool resolved to '$resolved', not the verified LLVM 23.1.2 under $LLVM_TOOLS (TD-037)."
+                exit 1
+                ;;
+            esac
+            "$tool" --version
           done
 
       - name: Clone and bootstrap vcpkg at the pinned baseline
