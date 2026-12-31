@@ -35,11 +35,14 @@ half is a review responsibility recorded in the pull-request checklist
 | [`0011`](0011-unity-input-mapping-and-rig-composition.md) | Unity input mapping and rig composition | accepted | Ruling R52: the scene is built in Unity space with one mirror plus a mesh winding flip at the adapter, `PlayerRoot` owns the body pose while the head contributes a recentred rotation, `TurnSnap` stays degrees per second, and snap turn is a separate one-shot edge. | 2026-10-03 |
 | [`0012`](0012-ci-unity-licensing-and-release-routes.md) | CI Unity licensing and the release build routes | accepted | A dispatch-only release with two routes: hosted (pinned Unity CLI, exactly one credential mode: `UNITY_LICENSE` or `UNITY_SERIAL`) and self-hosted (the machine's Hub activation, no secrets), both test-gated by the EditMode and PlayMode suites before building. | 2026-10-04 |
 | [`0013`](0013-cell-carrying-world-edit-event.md) | Cell-carrying world edit event | accepted | `IWorld.ChunkChanged` becomes `Action<ChunkEdit>` (chunk, cell, previous/new block) so consumers can dirty the exact affected chunks; subscriber exceptions are isolated per handler with a `SubscriberFaulted` hook and counter, and the C ABI/save format stay unchanged. | 2026-10-04 |
+| [`0015`](0015-ci-inputs.md) | Pinned CI inputs | proposed | `System.Text.Json` moves to the patched 10.0.16 with the NuGet audit left as an error. | 2026-12-31 |
 
 ## Numbering conventions
 
-- `0000` is the template and is never used for a decision. The next free number
-  at this snapshot is `0014`.
+- `0000` is the template and is never used for a decision. `0014` is reserved
+  for the S8 feasibility decision
+  ([`docs/questions/S8-HIL.md`](../questions/S8-HIL.md)); the next free number
+  at this snapshot is `0016`.
 - Numbers are assigned in blocks by subject, and the block boundaries are
   historical, not thematic:
   - `0001-0004` — foundation: layering, shared-memory IPC, test strategy,
@@ -52,6 +55,8 @@ half is a review responsibility recorded in the pull-request checklist
   - `0011` — input mapping and rig composition (S7).
   - `0012` — CI licensing and release routes (S7 release plumbing).
   - `0013` — cell-carrying world edit event (S7/TD-016 contract fix).
+  - `0014` — reserved for S8 feasibility.
+  - `0015` — CI inputs.
 - Numbers are append-only: never renumber a merged ADR. Supersede or amend with
   a new ADR that links back, or record an explicit amendment in the existing
   file (ADR-0006 carries a dated "Amended (pre-release)" note; ADR-0003 and
