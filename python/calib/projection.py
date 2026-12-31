@@ -23,7 +23,7 @@ def transform_points(
     """Applies `x' = R(rvec) x + t` to an (N, 3) point array."""
     rotation = rotation_matrix(rvec)
     translation = np.asarray(tvec, dtype=np.float64).reshape(3)
-    return points @ rotation.T + translation
+    return np.asarray(points @ rotation.T + translation, dtype=np.float64)
 
 
 def rotation_from_quaternion(quaternion: tuple[float, float, float, float]) -> npt.NDArray[np.float64]:
