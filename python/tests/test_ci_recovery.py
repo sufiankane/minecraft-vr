@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import io
+import json
 import re
 import subprocess
 import sys
@@ -24,6 +25,17 @@ BUILD_PROPS = REPO / "dotnet" / "Directory.Build.props"
 TOOLCHAINS = REPO / "docs" / "toolchains.md"
 REQUIREMENTS_CI = REPO / "python" / "requirements-ci.txt"
 HELPER = REPO / "scripts" / "ci_llvm.py"
+STRYKER_CONFIG = REPO / "dotnet" / "stryker-config.json"
+VOXEL_TESTS = REPO / "dotnet" / "tests" / "Voxel.Tests"
+
+VOXEL_MUTATION_POLICY = {
+    "project": "src/Voxel/Cubeglass.Voxel.csproj",
+    "test-projects": ["tests/Voxel.Tests/Cubeglass.Voxel.Tests.csproj"],
+    "mutate": ["**/*.cs", "!**/AssemblyMarker.cs", "!**/IsExternalInit.cs"],
+    "thresholds": {"break": 70, "low": 70, "high": 90},
+    "reporters": ["json", "cleartext"],
+    "ignore-methods": [],
+}
 
 REVIEWED_JSON_PIN = "10.0.16"
 CACHE_ACTION = "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
@@ -419,3 +431,101 @@ def test_required_gates_survive() -> None:
     for old, new in ((google, bdn), (bdn, google)):
         assert old in nightly
         assert _gate_errors(ci, nightly.replace(old, new)), old
+
+
+def _voxel_invocation_errors(nightly: str) -> list[str]:
+    """Stryker beside the solution tests every project, so it must start in Voxel.Tests."""
+
+    steps = [step for step in _steps(_jobs(nightly)["mutation"]) if "dotnet stryker" in step]
+    if len(steps) != 1:
+        return [f"expected one active Stryker step, found {len(steps)}"]
+    errors: list[str] = []
+    keys = re.findall(r"(?m)^(?:        )?([A-Za-z-]+):", steps[0])
+    if sorted(keys) != ["name", "run", "working-directory"]:
+        errors.append(f"the Stryker step must have only a name, directory and command, found {keys}")
+    found = re.search(r"(?m)^        working-directory: (\S+)$", steps[0])
+    directory = (REPO / (found.group(1) if found else "dotnet")).resolve()
+    if directory != VOXEL_TESTS or list(directory.glob("*.sln*")):
+        errors.append(f"Stryker must start in the Voxel test project, outside solution context: {directory}")
+    run = re.search(r"(?m)^        run: (?:>-\n)?(.+(?:\n          .+)*)", steps[0])
+    command = run.group(1).split() if run else []
+    options = dict(zip(command[2::2], command[3::2], strict=False))
+    expected = {
+        "--config-file": STRYKER_CONFIG,
+        "--test-project": VOXEL_TESTS / "Cubeglass.Voxel.Tests.csproj",
+        "--output": REPO / "dotnet" / "StrykerOutput" / "voxel",
+    }
+    if command[:2] != ["dotnet", "stryker"] or len(command) != 2 + 2 * len(expected) or set(options) != set(expected):
+        errors.append(f"the Stryker command must pass exactly {sorted(expected)}: {' '.join(command)}")
+        return errors
+    errors.extend(
+        f"{option} does not resolve to {path}"
+        for option, path in expected.items()
+        if (directory / options[option]).resolve() != path
+    )
+    if list(VOXEL_TESTS.glob("*.csproj")) != [expected["--test-project"]] or not STRYKER_CONFIG.is_file():
+        errors.append("the Stryker config and the single Voxel test project file must exist")
+    return errors
+
+
+def test_voxel_mutation_runs_from_its_test_project() -> None:
+    nightly = _text(NIGHTLY_WORKFLOW)
+    assert _voxel_invocation_errors(nightly) == []
+
+    directory = "        working-directory: dotnet/tests/Voxel.Tests\n"
+    selection = "--test-project Cubeglass.Voxel.Tests.csproj"
+    broken = {
+        "solution directory": (directory, ""),
+        "other target": (selection, "--test-project ../Mesh.Tests/Cubeglass.Mesh.Tests.csproj"),
+        "no CLI selection": (selection, ""),
+        "extra filter": (selection, f"{selection} --mutate !**/World.cs"),
+        "ignored failure": (selection, f"{selection} || true"),
+        "skipped step": (directory, f"{directory}        if: false\n"),
+    }
+    for name, (old, new) in broken.items():
+        assert old in nightly, name
+        assert _voxel_invocation_errors(nightly.replace(old, new)), name
+
+
+def _voxel_policy_errors(config: str, nightly: str) -> list[str]:
+    settings = json.loads(config)["stryker-config"]
+    errors = [
+        f"stryker-config.json changed {key}: {settings.get(key)}"
+        for key in sorted(set(settings) | set(VOXEL_MUTATION_POLICY))
+        if settings.get(key) != VOXEL_MUTATION_POLICY.get(key)
+    ]
+    job = _jobs(nightly).get("mutation", "")
+    if not re.search(r"(?m)^    timeout-minutes: 120$", job):
+        errors.append("the mutation job must exist with a 120 minute limit")
+    if re.search(r"(?m)^    (?:if|needs|continue-on-error):|^        (?:if|continue-on-error):", job):
+        errors.append("the mutation job can be skipped or its failure ignored")
+    return errors
+
+
+def test_voxel_mutation_policy_is_not_weakened() -> None:
+    config, nightly = _text(STRYKER_CONFIG), _text(NIGHTLY_WORKFLOW)
+    assert _voxel_policy_errors(config, nightly) == []
+
+    for name, old, new in (
+        ("target", "src/Voxel/Cubeglass.Voxel.csproj", "src/Mesh/Cubeglass.Mesh.csproj"),
+        ("narrowed glob", '"**/*.cs"', '"**/World.cs"'),
+        ("break", '"break": 70', '"break": 60'),
+        ("low", '"low": 70', '"low": 60'),
+        ("high", '"high": 90', '"high": 80'),
+        ("reporter", '"json",', ""),
+        ("ignored method", '"ignore-methods": []', '"ignore-methods": ["ToString"]'),
+        ("excluded mutations", '"ignore-methods": []', '"ignore-methods": [], "ignore-mutations": ["string"]'),
+    ):
+        assert old in config, name
+        assert _voxel_policy_errors(config.replace(old, new), nightly), name
+
+    header = "\n  mutation:\n"
+    assert header in nightly
+    for old, new in (
+        (header, "\n  renamed-mutation:\n"),
+        (header, f"{header}    if: false\n"),
+        (header, f"{header}    continue-on-error: true\n"),
+        (header + "    name: mutation\n    runs-on: ubuntu-latest\n    timeout-minutes: 120\n", header),
+    ):
+        assert old in nightly, new
+        assert _voxel_policy_errors(config, nightly.replace(old, new)), new

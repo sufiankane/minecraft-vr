@@ -275,7 +275,12 @@ jobs:
         run: dotnet tool restore
 
       - name: Run Stryker mutation testing
-        run: dotnet stryker --config-file stryker-config.json
+        working-directory: dotnet/tests/Voxel.Tests
+        run: >-
+          dotnet stryker
+          --config-file ../../stryker-config.json
+          --test-project Cubeglass.Voxel.Tests.csproj
+          --output ../../StrykerOutput/voxel
 
   mutation-gameplay:
     name: mutation-gameplay

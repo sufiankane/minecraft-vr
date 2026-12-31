@@ -353,7 +353,14 @@ coverage report. See [`docs/perf/README.md`](perf/README.md) for details.
   editor/manifest pins (ADR-0010). `pip-audit` still audits both requirement
   files.
 - `mutation`: `dotnet stryker` against `Cubeglass.Voxel` with the break
-  threshold at 70.
+  threshold at 70. It runs from `dotnet/tests/Voxel.Tests` as `dotnet stryker
+  --config-file ../../stryker-config.json --test-project
+  Cubeglass.Voxel.Tests.csproj --output ../../StrykerOutput/voxel`. Started from
+  `dotnet/`, beside `Cubeglass.sln`, the pinned Stryker.NET 5.0.0 treats the run
+  as a solution run and selects projects from the whole solution before matching
+  tests, even with `--test-project`, so other suites run against the Voxel
+  mutants. The `--test-project` path also rebases the root-relative selection in
+  `dotnet/stryker-config.json`.
 - `mutation-gameplay`: `dotnet stryker --project
   src/Gameplay/Cubeglass.Gameplay.csproj --test-project
   tests/Gameplay.Tests/Cubeglass.Gameplay.Tests.csproj --break-at 70
